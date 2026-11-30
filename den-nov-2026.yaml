@@ -1,0 +1,76 @@
+# Storm waiver policy: Denver snowstorm, November 2026
+# Source: Storm Travel Waiver Fare Rules Bulletin (Denver, November 2026),
+# Southwest Airlines Revenue Management, issued 15 November 2026.
+# Schema: REBOOKING_SPEC.md section 3. Each value cites its bulletin clause.
+
+policy_id: DEN-NOV-2026
+issued_on: 2026-11-15                 # 1.5
+issued_by: Southwest Revenue Management
+approved_by: Garrett Whitlow, Manager, Pricing and Waiver Policy
+
+waiver:
+  in_force_through: 2026-11-23        # 1.5 — calls after this date route to RM (2.5)
+  qualifying_cancellation_window:      # 1.1 — informational; the flag decides (1.3, 1.4)
+    from: 2026-11-15
+    to: 2026-11-18
+  affected_stations: [DEN, MDW, LAS, PHX, BWI, HOU, DAL, LAX, OAK, SAN, STL, MCO, BNA, SMF]  # 1.2
+  eligibility_source: cancelled_bookings.waiver_eligible   # 1.3, 1.4
+
+travel_window:                          # 2.1 (inclusive, local departure date)
+  from: 2026-11-18
+  to: 2026-11-23
+
+flight_rules:
+  same_origin_destination: true         # 2.2
+  usable_flight_status: [scheduled, delayed]   # 2.3
+  not_before_earliest_acceptable_departure: true  # 2.4
+
+eligible_fare_treatment:                # Section 3
+  fare_difference: none                 # 3.1 — neither collected nor refunded
+  carry_over_fare_paid: true            # 3.2
+  fare_class_must_match: false          # 3.3 — original fare class benefits kept
+  change_fees: none                     # 3.4
+  same_day_change_charge: none          # 3.4
+  split_party_allowed: true             # 3.5
+  documentation_line: "STORM WAIVER DEN NOV26 {original_confirmation}"  # 3.6
+
+not_covered_fare_treatment:             # Section 4 — applies when waiver_eligible = false
+  documentation_line: null              # 4.4
+  flight_rules_applied: ["2.2", "2.3", "2.4"]   # 4.3 (see open question OQ-05 on 2.1)
+  fare_classes:                         # 4.1
+    Wanna Get Away:
+      change_permitted: true
+      fare_difference_if_higher: collect
+      fare_difference_if_lower: null    # not stated in bulletin — OQ-03
+      unused_value_refund: standard_fare_rules
+    Wanna Get Away Plus:
+      change_permitted: true
+      fare_difference_if_higher: collect
+      fare_difference_if_lower: null    # OQ-03
+      unused_value_refund: standard_fare_rules
+    Anytime:
+      change_permitted: true
+      fare_difference_if_higher: collect
+      fare_difference_if_lower: null    # OQ-03
+      unused_value_refund: refundable_standard_rules
+    Business Select:
+      change_permitted: true
+      fare_difference_if_higher: collect
+      fare_difference_if_lower: null    # OQ-03
+      unused_value_refund: refundable_standard_rules
+  loyalty_tier_affects_fare: false      # 4.2 (applies to eligible bookings too)
+
+# Ops-owned settings the bulletin does not cover. Values are defaults until
+# Ops decides (REBOOKING_SPEC.md section 9). null means "no automatic rule:
+# show both options, agent decides with the customer".
+ops_settings:
+  together_delay_threshold_hours: null      # OQ-01
+  split_not_covered_bookings: route_to_lead # OQ-02
+  minimum_connection_minutes: null          # OQ-04 — must be set before connecting itineraries go live
+  minor_must_travel_with_adult: true        # OQ-06 confirms the age cut-off
+  minor_age_under: 18                       # OQ-06
+  revalidate_after_seconds: 60              # R-51 — assumption, tune in testing
+
+routing:
+  revenue_management_queue: RM-MANUAL-REVIEW   # 2.5, 4.3 — queue name is a placeholder
+  lead_queue: FLOOR-LEAD                       # placeholder
