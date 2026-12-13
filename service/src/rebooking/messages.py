@@ -37,38 +37,48 @@ def is_free_model(model: str | None) -> bool:
     return bool(model) and model.endswith(":free")
 
 
-def _first_flight(result: dict[str, Any]) -> dict[str, Any] | None:
+def _first_option(result: dict[str, Any]) -> dict[str, Any] | None:
     if result["status"] == "manual_review" or not result["options"]:
         return None
-    return result["options"][0]["flights"][0]
+    return result["options"][0]
+
+
+def _plan(option: dict[str, Any]) -> str:
+    """Spec R-38: for a split, each flight and how many of the party are on it."""
+    if option["type"] != "split":
+        flight = option["flights"][0]
+        return f"{flight['flight_no']} departing {flight['departure_datetime']} local time"
+    return "; ".join(
+        f"{f['seats_assigned']} of your party on {f['flight_no']} departing {f['departure_datetime']} local time"
+        for f in option["flights"]
+    )
 
 
 def template_message(result: dict[str, Any]) -> str:
-    first = _first_flight(result)
-    if first is None:
+    option = _first_option(result)
+    if option is None:
         return f"Hello {NAME}, we are still working on a new flight for booking {BOOKING}. An agent will contact you."
     return (
-        f"Hello {NAME}, we have a proposed new flight for booking {BOOKING}: "
-        f"{first['flight_no']} departing {first['departure_datetime']} local time. "
+        f"Hello {NAME}, we have a proposed plan for booking {BOOKING}: {_plan(option)}. "
         "An agent will confirm it with you before anything is booked."
     )
 
 
 def build_prompt(result: dict[str, Any]) -> str:
     """Placeholders stand in for names and booking ids: free-tier providers may retain prompts."""
-    first = _first_flight(result)
+    option = _first_option(result)
     lines = [
         "Write a short, calm message to a passenger whose flight was cancelled by a snowstorm.",
         f'Start with "Hello {NAME}," and mention booking {BOOKING} once. Keep both placeholders exactly as written.',
         "Say an agent will confirm before anything is booked. Do not promise a seat, refund, or compensation.",
         f"Party size: {result['party_size'] if result['party_size'] is not None else 'unknown'}.",
     ]
-    if first is None:
+    if option is None:
         lines.append("No flight has been found yet; an agent will follow up.")
     else:
-        lines.append(f"Proposed flight: {first['flight_no']} departing {first['departure_datetime']} (local time).")
-        if result["options"][0]["type"] == "split":
-            lines.append("The party would sit in more than one group on that flight.")
+        lines.append(f"Proposed plan: {_plan(option)}.")
+        if option["type"] == "split":
+            lines.append("The party would travel on more than one flight. Name every flight and how many travel on it.")
     return "\n".join(lines)
 
 

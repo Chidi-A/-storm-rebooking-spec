@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 
 from conftest import booking, exclusions, flight, offered_flights, result, run
@@ -28,11 +30,30 @@ def test_full_onward_flight_is_still_operating():
     assert "onward_connection_unverified" in res["reason_codes"]
 
 
-def test_cancelled_onward_flight_is_flagged():
+def test_onward_connection_is_a_flag_and_same_route_options_are_still_offered():
     cancelled_onward = flight("WN9", origin="HOU", destination="MCO", status="cancelled")
     res = result(run([booking(onward="WN9")], [flight("WN1"), cancelled_onward]))
     assert "onward_connection_cancelled" in res["reason_codes"]
-    assert res["status"] == "agent_review"
+    assert offered_flights(res) == ["WN1"]
+    assert res["status"] == "offered"
+
+
+def test_call_after_waiver_end_routes_to_rm_with_no_options():
+    res = result(run([booking()], [flight()], call_date=date(2026, 11, 24)))
+    assert res["status"] == "manual_review"
+    assert res["options"] == []
+    assert res["reason_codes"] == ["waiver_expired"]
+
+
+def test_call_on_last_waiver_day_is_still_served():
+    outcome = run([booking()], [flight()], call_date=date(2026, 11, 23))
+    assert result(outcome)["status"] == "offered"
+    assert outcome.summary["waiver_expiry_checked"] is True
+
+
+def test_without_a_call_date_r01_is_not_checked():
+    outcome = run([booking()], [flight()])
+    assert outcome.summary["waiver_expiry_checked"] is False
 
 
 def test_short_row_is_quarantined_with_raw_line_and_never_offered():
@@ -87,7 +108,7 @@ def test_floor_never_relaxed_when_only_earlier_flights_have_seats():
 
 def test_qualifying_flights_rank_by_earliest_departure():
     flights = [flight("WN3", departure="2026-11-21T08:00"), flight("WN1", departure="2026-11-19T08:00"), flight("WN2", departure="2026-11-20T08:00")]
-    assert offered_flights(result(run([booking()], flights))) == ["WN1", "WN2", "WN3"]
+    assert offered_flights(result(run([booking()], flights))) == ["WN1", "WN2"]
 
 
 def test_travel_window_and_status_come_from_policy():
@@ -115,3 +136,11 @@ def test_malformed_booking_row_still_gets_an_object():
 def test_policy_missing_key_raises_instead_of_defaulting():
     with pytest.raises(ValueError):
         load_policy("policy_id: X\ntravel_window:\n  from: 2026-11-18\n")
+
+
+def test_policy_reads_waiver_end_date():
+    policy = load_policy(
+        "policy_id: X\nwaiver: {in_force_through: 2026-11-23}\n"
+        "travel_window: {from: 2026-11-18, to: 2026-11-23}\nflight_rules: {usable_flight_status: [scheduled]}\n"
+    )
+    assert policy.waiver_in_force_through == date(2026, 11, 23)

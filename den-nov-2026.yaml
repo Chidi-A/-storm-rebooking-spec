@@ -32,7 +32,7 @@ eligible_fare_treatment:                # Section 3
   change_fees: none                     # 3.4
   same_day_change_charge: none          # 3.4
   split_party_allowed: true             # 3.5
-  documentation_line: "STORM WAIVER DEN NOV26 {original_confirmation}"  # 3.6
+  documentation_line: "STORM WAIVER DEN NOV26 {booking_id}"  # 3.6
 
 not_covered_fare_treatment:             # Section 4 — applies when waiver_eligible = false
   documentation_line: null              # 4.4

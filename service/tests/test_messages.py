@@ -4,7 +4,15 @@ RESULT = {
     "booking_id": "BKG-10023",
     "status": "agent_review",
     "party_size": 4,
-    "options": [{"type": "split", "flights": [{"flight_no": "WN1140", "departure_datetime": "2026-11-21T14:50"}]}],
+    "options": [
+        {
+            "type": "split",
+            "flights": [
+                {"flight_no": "WN1140", "departure_datetime": "2026-11-21T14:50", "seats_assigned": 3},
+                {"flight_no": "WN1141", "departure_datetime": "2026-11-21T16:00", "seats_assigned": 1},
+            ],
+        }
+    ],
 }
 
 
@@ -45,6 +53,12 @@ def test_failures_retry_then_fall_back_to_template():
     assert msg.source == "template"
     assert "WN1140" in msg.body and "A. Nkemelu" in msg.body and "BKG-10023" in msg.body
     assert "TimeoutError" in msg.error
+
+
+def test_split_notification_names_each_flight_and_count():
+    msg = draft_message(RESULT, "A. Nkemelu", None, None)
+    assert "3 of your party on WN1140 departing 2026-11-21T14:50" in msg.body
+    assert "1 of your party on WN1141 departing 2026-11-21T16:00" in msg.body
 
 
 def test_reply_that_drops_a_placeholder_is_rejected():

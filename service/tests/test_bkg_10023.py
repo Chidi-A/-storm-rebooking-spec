@@ -1,11 +1,11 @@
-"""BKG-10023: party of 4 with an infant, DEN to HOU, must sit together. No DEN-HOU flight has 4 adjacent seats.
+"""BKG-10023: party of 4 with an infant, DEN to HOU. No DEN-HOU flight has 4 adjacent seats.
 
 Rows are copied verbatim from the storm files.
 """
 
 import json
 
-from conftest import exclusions, offered_flights, result, run
+from conftest import exclusions, offered_flights, plan, result, rules, run
 
 BOOKING = "BKG-10023,4,A. Nkemelu,WN3041,DEN,HOU,2026-11-16T08:55:00,2026-11-16T05:10:00,Wanna Get Away,1072.00,true,,true,false,true,None,false,2026-11-18T10:30:00,Party of 4 must sit together."
 
@@ -21,26 +21,19 @@ DEN_HOU = [
 ]
 
 
-def test_party_of_four_with_no_adjacent_block_gets_split_options_for_an_agent():
+def test_party_of_four_with_no_adjacent_block_gets_two_same_flight_options():
     res = result(run([BOOKING], DEN_HOU), "BKG-10023")
 
     assert res["status"] == "agent_review"
-    assert res["needs_agent_confirmation"] is True
-    assert res["party_size"] == 4
-    assert res["seats_needed"] == 4
+    assert (res["party_size"], res["seats_needed"]) == (4, 4)
     assert res["reason_codes"] == ["infant_seat_unconfirmed", "no_adjacent_block_for_party"]
 
-    assert offered_flights(res) == ["WN1140", "WN1020", "WN1086"]
-    assert [o["group_sizes"] for o in res["options"]] == [[3, 1], [2, 1, 1], [2, 1, 1]]
-    assert all(o["type"] == "split" for o in res["options"])
-    assert res["options"][0] == {
-        "rank": 1,
-        "type": "split",
-        "flights": [{"flight_no": "WN1140", "departure_datetime": "2026-11-21T14:50", "seats_assigned": 4}],
-        "group_sizes": [3, 1],
-        "base_fare_usd": 151.0,
-        "weather_risk": False,
-    }
+    # No candidate leaves before WN1020, so no split can get anyone out earlier (R-22).
+    assert rules(res) == ["R-21", "R-21"]
+    assert offered_flights(res) == ["WN1020", "WN1086"]
+    first = res["options"][0]["flights"][0]
+    assert (first["seats_assigned"], first["open_seats_total"], first["open_seats_adjacent_max"]) == (4, 6, 2)
+    assert res["options"][0]["fare"]["treatment"] == "eligible_no_difference"
 
     assert exclusions(res) == {
         "WN1006": "before_earliest_acceptable",
@@ -51,13 +44,14 @@ def test_party_of_four_with_no_adjacent_block_gets_split_options_for_an_agent():
 
 
 def test_output_carries_no_passenger_name():
-    res = result(run([BOOKING], DEN_HOU), "BKG-10023")
-    assert "Nkemelu" not in json.dumps(res)
+    assert "Nkemelu" not in json.dumps(result(run([BOOKING], DEN_HOU), "BKG-10023"))
 
 
-def test_confirmed_lap_infant_finds_three_adjacent_seats():
+def test_confirmed_lap_infant_finds_an_adjacent_flight_and_a_split():
     res = result(run([BOOKING], DEN_HOU, lap_infant=frozenset({"BKG-10023"})), "BKG-10023")
     assert res["seats_needed"] == 3
-    assert res["status"] == "offered"
-    assert offered_flights(res) == ["WN1046", "WN1140"]
-    assert all(o["type"] == "together" for o in res["options"])
+    assert rules(res) == ["R-21", "R-22", "R-20"]
+    assert offered_flights(res) == ["WN1020", "WN1020", "WN1046"]
+    assert plan(res["options"][1]) == [("WN1020", 2), ("WN1046", 1)]
+    assert res["status"] == "agent_review"
+    assert res["reason_codes"] == ["lap_infant_confirmed", "split_consent_required"]

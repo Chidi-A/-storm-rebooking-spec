@@ -77,8 +77,12 @@ def same_route(origin: str | None, destination: str | None, booking: Booking) ->
     return origin == booking.origin_airport and destination == booking.destination_airport
 
 
-def booking_exclusion(flight: Flight, booking: Booking, policy: Policy, seats_needed: int) -> str | None:
-    """First failing rule for a flight on the booking's route. Order sets the reason recorded."""
+def candidate_exclusion(flight: Flight, booking: Booking, policy: Policy) -> str | None:
+    """First failing candidate rule (spec R-10 to R-13) for a flight on the booking's route.
+
+    Seat count is not a candidate rule: a flight too small for the whole party
+    can still carry part of a split (R-22).
+    """
     reason = flight_exclusion(flight)
     if reason:
         return reason
@@ -89,6 +93,4 @@ def booking_exclusion(flight: Flight, booking: Booking, policy: Policy, seats_ne
         return R.OUTSIDE_TRAVEL_WINDOW
     if flight.departure < booking.earliest_acceptable_departure:
         return R.BEFORE_EARLIEST_ACCEPTABLE
-    if flight.open_seats_total < seats_needed:
-        return R.INSUFFICIENT_PARTY_CAPACITY
     return None

@@ -1,44 +1,55 @@
-"""Party seating constraints and same-flight seat groups."""
+"""Cross-flight party splits (spec R-22, R-24)."""
 
 from __future__ import annotations
 
-import re
+from datetime import datetime
+from itertools import combinations
 
-from .loading import Booking
-
-_SIT_TOGETHER = re.compile(r"\bsit together\b", re.IGNORECASE)
-_HAPPY_TO_SPLIT = re.compile(r"\bhappy to split\b", re.IGNORECASE)
+from .loading import Flight
 
 
-def must_sit_together(booking: Booking) -> bool:
-    return booking.travels_with_infant or bool(_SIT_TOGETHER.search(booking.agent_note))
+def assign_counts(flights: list[Flight], seats_needed: int) -> list[int] | None:
+    """Fill the earliest flight first, leaving at least one passenger for each later flight.
 
-
-def note_is_understood(note: str) -> bool:
-    """Notes the code acts on. Any other note may hold a constraint only an agent can check."""
-    return not note or bool(_SIT_TOGETHER.search(note)) or bool(_HAPPY_TO_SPLIT.search(note))
-
-
-def companion_pairs(booking: Booking, seats_needed: int, lap_infant: bool) -> int:
-    """Seated pairs that must stay adjacent: an infant in a seat, a wheelchair passenger.
-
-    A lap infant travels on a companion's lap, so needs no seat pair. Capped by
-    the seats in the party, since one companion may cover both.
+    None when the flights cannot carry the party with at least one passenger each.
     """
-    pairs = int(booking.travels_with_infant and not lap_infant) + int(booking.needs_wheelchair_assist)
-    return min(pairs, seats_needed // 2)
+    counts: list[int] = []
+    remaining = seats_needed
+    for index, flight in enumerate(flights):
+        later = len(flights) - index - 1
+        count = min(flight.open_seats_total, remaining - later)
+        if count < 1:
+            return None
+        counts.append(count)
+        remaining -= count
+    return counts if remaining == 0 else None
 
 
-def partition_party(seats_needed: int, adjacent_max: int, pairs: int) -> list[int] | None:
-    """Seat groups on one flight, largest adjacent block first.
+def best_split(
+    candidates: list[Flight],
+    seats_needed: int,
+    together_departure: datetime | None,
+) -> list[tuple[Flight, int]] | None:
+    """Fewest flights, then earliest final arrival.
 
-    The seat file gives only the largest open block, so that block is the one
-    group known to be adjacent; everyone else is listed as a single seat.
-    Every companion pair must fit inside that block. None means no legal grouping.
+    Valid (R-24): two or more candidate flights, counts of at least 1 that sum to
+    the seats needed, each within that flight's open seats. Shown only when the
+    first group departs before the best together option (R-22).
     """
-    if seats_needed < 1 or adjacent_max < 1:
-        return None
-    block = min(adjacent_max, seats_needed)
-    if block // 2 < pairs:
-        return None
-    return [block] + [1] * (seats_needed - block)
+    pool = sorted((f for f in candidates if f.open_seats_total >= 1), key=lambda f: (f.departure, f.flight_no))
+    for size in range(2, min(seats_needed, len(pool)) + 1):
+        best_key = None
+        best: list[tuple[Flight, int]] | None = None
+        for combo in combinations(pool, size):
+            if together_departure is not None and combo[0].departure >= together_departure:
+                continue
+            counts = assign_counts(list(combo), seats_needed)
+            if counts is None:
+                continue
+            key = (max(f.arrival for f in combo), combo[0].departure, tuple(f.flight_no for f in combo))
+            if best_key is None or key < best_key:
+                best_key = key
+                best = list(zip(combo, counts))
+        if best is not None:
+            return best
+    return None

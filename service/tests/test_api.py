@@ -8,6 +8,7 @@ from rebooking.config import Settings
 
 POLICY_YAML = """
 policy_id: TEST-POLICY
+waiver: {in_force_through: 2026-11-23}
 travel_window: {from: 2026-11-18, to: 2026-11-23}
 flight_rules: {usable_flight_status: [scheduled, delayed]}
 """
@@ -74,3 +75,10 @@ def test_agent_confirms_lap_infant_for_one_booking(client, monkeypatch):
     assert (before["status"], before["seats_needed"]) == ("agent_review", 3)
     assert (after["status"], after["seats_needed"]) == ("offered", 2)
     assert client.get("/bookings/BKG-404/options", headers=headers).status_code == 404
+
+
+def test_call_date_after_waiver_routes_every_booking(client, monkeypatch):
+    monkeypatch.setattr(auth, "fetch_supabase_user", lambda s, t: {"app_metadata": {"role": "agent"}})
+    body = client.post("/runs?call_date=2026-12-01", headers={"Authorization": "Bearer t"}).json()
+    assert {b["status"] for b in body["bookings"]} == {"manual_review"}
+    assert body["summary"]["call_date"] == "2026-12-01"

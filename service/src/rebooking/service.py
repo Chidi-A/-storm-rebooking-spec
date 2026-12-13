@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -35,10 +36,14 @@ def load_tables(settings: Settings) -> tuple[ParsedTable, ParsedTable]:
     return load_csv_tables(settings)
 
 
-def run(settings: Settings, lap_infant_confirmed: frozenset[str] = frozenset()) -> dict[str, Any]:
+def run(
+    settings: Settings,
+    lap_infant_confirmed: frozenset[str] = frozenset(),
+    call_date: date | None = None,
+) -> dict[str, Any]:
     policy = load_policy_from_settings(settings)
     bookings_table, flights_table = load_tables(settings)
-    outcome: RunOutcome = run_rebooking(bookings_table, flights_table, policy, lap_infant_confirmed)
+    outcome: RunOutcome = run_rebooking(bookings_table, flights_table, policy, lap_infant_confirmed, call_date)
     results = [r.to_dict() for r in outcome.bookings]
 
     messages: list[dict[str, Any]] = []

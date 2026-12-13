@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections import Counter
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from . import reasons as R
@@ -38,8 +39,12 @@ def run_rebooking(
     flights_table: ParsedTable,
     policy: Policy,
     lap_infant_confirmed: frozenset[str] = frozenset(),
+    call_date: date | None = None,
 ) -> RunOutcome:
-    """One object per booking_id, including bookings whose own row is malformed."""
+    """One object per booking_id, including bookings whose own row is malformed.
+
+    `call_date` drives R-01. The extract has no request date, so without one R-01 is not checked.
+    """
     flights, quarantined = prepare_flights(flights_table)
 
     audit: list[dict[str, Any]] = []
@@ -79,7 +84,12 @@ def run_rebooking(
             quarantine_booking((record.values.get("booking_id") or "").strip() or None, record.line_number, record.raw_line)
             continue
         outcome = match_booking(
-            booking, flights, quarantined, policy, lap_infant_confirmed=booking.booking_id in lap_infant_confirmed
+            booking,
+            flights,
+            quarantined,
+            policy,
+            lap_infant_confirmed=booking.booking_id in lap_infant_confirmed,
+            call_date=call_date,
         )
         results.append(outcome)
         for entry in outcome.excluded_flights:
@@ -97,6 +107,8 @@ def run_rebooking(
 
     summary = {
         "policy_id": policy.policy_id,
+        "call_date": call_date.isoformat() if call_date else None,
+        "waiver_expiry_checked": call_date is not None,
         "total_bookings": len(results),
         "counts_by_status": dict(by_status),
         "counts_by_reason": dict(sorted(by_reason.items())),

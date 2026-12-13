@@ -95,6 +95,8 @@ class Booking:
     lead_passenger_name: str
     origin_airport: str
     destination_airport: str
+    fare_class: str
+    fare_paid_usd: float | None
     waiver_eligible: bool | None
     onward_connection_flight_no: str
     needs_wheelchair_assist: bool
@@ -106,6 +108,7 @@ class Booking:
 @dataclass(frozen=True)
 class Policy:
     policy_id: str
+    waiver_in_force_through: date
     travel_window_from: date
     travel_window_to: date
     usable_flight_status: tuple[str, ...]
@@ -221,10 +224,13 @@ def to_booking(record: RawRecord) -> Booking | None:
     """A typed booking, or None when a field the service reads is unparseable.
 
     A blank `waiver_eligible` stays None: that is a routing case (spec R-05), not a malformed row.
+    A blank `fare_paid_usd` stays None and blocks any computed fare difference.
     """
     v = record.values
     waiver_text = _text(v.get("waiver_eligible"))
     waiver = None if waiver_text == "" else _bool(waiver_text)
+    fare_paid_text = _text(v.get("fare_paid_usd"))
+    fare_paid = None if fare_paid_text == "" else _money(fare_paid_text)
     party_size = _count(v.get("party_size"))
     earliest = parse_local_datetime(v.get("earliest_acceptable_departure"))
     wheelchair = _bool(v.get("needs_wheelchair_assist"))
@@ -239,6 +245,7 @@ def to_booking(record: RawRecord) -> Booking | None:
         or not origin
         or not destination
         or (waiver_text != "" and waiver is None)
+        or (fare_paid_text != "" and fare_paid is None)
         or wheelchair is None
         or infant is None
         or earliest is None
@@ -250,6 +257,8 @@ def to_booking(record: RawRecord) -> Booking | None:
         lead_passenger_name=_text(v.get("lead_passenger_name")),
         origin_airport=origin,
         destination_airport=destination,
+        fare_class=_text(v.get("fare_class")),
+        fare_paid_usd=fare_paid,
         waiver_eligible=waiver,
         onward_connection_flight_no=_text(v.get("onward_connection_flight_no")),
         needs_wheelchair_assist=wheelchair,
@@ -267,12 +276,14 @@ def load_policy(content: str) -> Policy:
         start, end = window["from"], window["to"]
         statuses = data["flight_rules"]["usable_flight_status"]
         policy_id = data["policy_id"]
+        in_force_through = data["waiver"]["in_force_through"]
     except (KeyError, TypeError) as error:
         raise ValueError(f"policy file is missing {error}") from error
-    if not isinstance(start, date) or not isinstance(end, date) or not statuses:
-        raise ValueError("policy travel_window dates or usable_flight_status are invalid")
+    if not all(isinstance(d, date) for d in (start, end, in_force_through)) or not statuses:
+        raise ValueError("policy dates or usable_flight_status are invalid")
     return Policy(
         policy_id=str(policy_id),
+        waiver_in_force_through=in_force_through,
         travel_window_from=start,
         travel_window_to=end,
         usable_flight_status=tuple(str(s).strip().lower() for s in statuses),
